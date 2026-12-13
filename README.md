@@ -30,17 +30,17 @@ This repository provides the core implementation of the proposed methodology and
 
 Given a normal memory bank $M \in \mathbb{R}^{N \times D}$, where $N$ is the number of normal reference features and $D$ is the feature dimension, the population variance of each channel $d$ is calculated as:
 
-$$
+```math
 v_d = \frac{1}{N}\sum_{i=1}^{N}(M_{i,d}-\mu_d)^2
-$$
+```
 
 where $\mu_d$ denotes the mean value of channel $d$ across the normal memory bank.
 
 The feature channels are sorted in ascending order of variance, and the lowest 25% are selected:
 
-$$
+```math
 L = \operatorname{LowK}(v), \qquad K = \lfloor 0.25D \rfloor
-$$
+```
 
 where $L$ represents the set of selected low-variance channels.
 
@@ -48,27 +48,27 @@ where $L$ represents the set of selected low-variance channels.
 
 The variance of each channel is normalized using the mean variance across all feature channels:
 
-$$
+```math
 r_d = \frac{v_d}{\bar{v}+\epsilon}
-$$
+```
 
 where
 
-$$
+```math
 \bar{v} = \frac{1}{D}\sum_{d=1}^{D}v_d
-$$
+```
 
 and $\epsilon$ is a small constant for numerical stability.
 
 The additional weight for each channel is defined using a Log-Logistic function:
 
-$$
+```math
 \beta_d =
 \begin{cases}
-\displaystyle \frac{1}{1+r_d}, & d \in L \\[6pt]
+\displaystyle \frac{1}{1+r_d}, & d \in L \\
 0, & d \notin L
 \end{cases}
-$$
+```
 
 This function assigns larger additional weights to selected channels with lower normalized variance.
 
@@ -80,21 +80,21 @@ Let $q_i \in \mathbb{R}^{D}$ denote a test feature and $m_{n(i)} \in \mathbb{R}^
 
 The squared residual contribution of channel $d$ is:
 
-$$
+```math
 c_{i,d}=(q_{i,d}-m_{n(i),d})^2
-$$
+```
 
 The additional anomaly score is calculated as:
 
-$$
+```math
 S_{\mathrm{add}}(q_i)
 =
 \sum_{d \in L}\beta_d c_{i,d}
-$$
+```
 
 The final anomaly score is obtained by combining the original baseline score with the additional contribution:
 
-$$
+```math
 \boxed{
 S_{\mathrm{proposed}}(q_i)
 =
@@ -102,7 +102,7 @@ S_{\mathrm{baseline}}(q_i)
 +
 S_{\mathrm{add}}(q_i)
 }
-$$
+```
 
 The proposed method preserves the original nearest-neighbor assignments and introduces no additional reference search.
 

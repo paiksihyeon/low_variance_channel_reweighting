@@ -7,7 +7,7 @@ name = "low-variance-channel-reweighting"
 version = "0.1.0"
 description = "Low-variance channel reweighting and a PatchCore adapter"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.9"
 dependencies = ["torch"]
 
 [project.optional-dependencies]

@@ -9,7 +9,9 @@ data/
 datasets/
 cache/
 checkpoints/
-results/
+/results/
+/.local/
+configs/datasets.local.json
 logs/
 *.npz
 *.npy

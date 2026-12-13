@@ -152,13 +152,23 @@ low_variance_channel_reweighting/
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
+├── requirements.minimal.txt
+├── environment.yml
 ├── .gitignore
+├── configs/
+│   ├── datasets.example.json
+│   └── splits/
+├── scripts/
+│   ├── run_evaluation.py
+│   └── evaluate_patchcore.py
 │
 ├── src/
 │   └── low_variance_channel_reweighting/
 │       ├── __init__.py
 │       ├── weighting.py
 │       ├── scoring.py
+│       ├── evaluation/
+│       │   └── exact_pixel_metrics.py
 │       │
 │       └── adapters/
 │           ├── __init__.py
@@ -169,7 +179,8 @@ low_variance_channel_reweighting/
 │
 └── tests/
     ├── test_weighting.py
-    └── test_patchcore.py
+    ├── test_patchcore.py
+    └── test_evaluation_runner.py
 ```
 
 ### Main Components
@@ -234,6 +245,113 @@ To integrate the method into an existing PatchCore implementation:
 The method uses the existing matched normal references and does not modify the nearest-neighbor search procedure.
 
 ---
+
+## Standalone semiconductor evaluation
+
+The public runner evaluates PatchCore Baseline and this repository's Proposed
+adapter on **MIIC_AD → GTanoIC_AD → Real-IAD**, in that order. Each dataset
+uses the original study's committed seed-0 normal 80:20 split and runs once.
+The split manifests contain relative image paths; dataset images and masks are
+not included. The runner never imports the private research project.
+
+PatchCore uses the original `wideresnet50` ImageNet backbone, layers 2 and 3,
+256 × 256 input, CPU approximate greedy coreset sampling at fraction `0.00002`,
+and exact FAISS `IndexFlatL2` with one neighbor. FAISS `IndexFlatL2` supplies
+**squared L2** patch scores. The public adapter keeps that score and its NN
+index, then adds the weighted squared residual over the selected channels.
+Both methods use the same extracted features, memory bank, search result, and
+native PatchCore pixel map restoration (bilinear resize and Gaussian smoothing).
+
+The five reported metrics are Pixel AP, F1, Precision, Recall, and FNR. F1,
+Precision, Recall, and FNR use the original test-set F1 maximizing threshold,
+selected separately for Baseline and Proposed; tied thresholds use the lowest
+threshold. FNR is `FN / (FN + TP)`. Masks are decoded in grayscale, resized by
+nearest-neighbor interpolation when needed, and binarized at nonzero.
+
+### Environment
+
+The recorded `patchcore_gpu` environment uses Linux, Python 3.9.25, PyTorch
+2.5.1+cu121, torchvision 0.20.1+cu121, and faiss-gpu 1.7.2. `requirements.txt`
+records the full Python package list. `environment.yml` records Conda and pip
+packages. `requirements.minimal.txt` lists the packages used by this runner;
+the full snapshot is preferred for reproducing the study environment. NVIDIA
+driver compatibility and compatible wheels are required on the target host.
+
+On a fresh host:
+```bash
+conda env create -f environment.yml
+conda activate patchcore_gpu
+python -m pip install --no-deps --no-build-isolation --target .local/patchcore "git+https://github.com/amazon-research/patchcore-inspection.git@fcaa92f124fb1ad74a7acf56726decd4b27cbcad"
+python scripts/evaluate_patchcore.py --check-installation
+```
+
+On the current server, where `patchcore_gpu` already exists, activate it and
+run the isolated PatchCore install and import check without recreating the
+environment. The launcher imports this repository's method directly from
+`src/`, so an editable package install is not required. The `.local/` target is
+ignored by Git and does not change PyTorch, CUDA, FAISS, or the shared Conda
+environment. If a checkout of the same official Git repository already exists,
+its clean commit can be extracted without cloning its full history:
+
+```bash
+mkdir -p .local/patchcore
+git -C /path/to/patchcore-checkout archive fcaa92f124fb1ad74a7acf56726decd4b27cbcad src/patchcore | tar -x -C .local/patchcore
+python scripts/evaluate_patchcore.py --check-installation
+```
+
+This extracts only committed files and excludes local edits. The preflight
+compares the extracted package against the pinned commit's file SHA-256, so a
+source snapshot can be used even without pip distribution metadata.
+
+The PatchCore source is pinned to the clean public commit above. It is installed
+separately because its legacy dependency file does not describe the recorded
+CUDA environment. The evaluation verifies the imported module and installed
+Git commit or exact clean package file hash before starting. An unrelated
+importable source tree does not pass this check.
+
+### Dataset paths and GPU
+
+Copy `configs/datasets.example.json` to `configs/datasets.local.json` and edit
+the three paths to point to local dataset roots. The local file is ignored by
+Git. Each root must contain the relative paths in its matching split manifest
+under `configs/splits/`. The runner only reads the datasets.
+
+Check GPU occupancy before starting:
+
+```bash
+nvidia-smi
+nvidia-smi -i 1
+```
+
+`--gpu` selects a **physical** GPU; the default is `1`. The launcher sets
+`CUDA_VISIBLE_DEVICES` before starting each child process, so the child uses
+`cuda:0` internally. Change the physical index with the option alone. All
+datasets run in one process at a time, and the next dataset starts only after
+both methods for the current one have finished and its result has been saved.
+
+```bash
+# Validate split paths without loading a model or initializing CUDA.
+python scripts/run_evaluation.py --dataset all --seed 0 --check-only
+
+# Default physical GPU 1; all datasets in the stated order.
+python scripts/run_evaluation.py --gpu 1 --dataset all --seed 0
+
+# Physical GPU 0, with the same internal cuda:0 mapping.
+python scripts/run_evaluation.py --gpu 0 --dataset all --seed 0
+
+# One dataset; --data-root can replace the local config for this case.
+python scripts/run_evaluation.py --gpu 1 --dataset MIIC_AD --seed 0
+python scripts/run_evaluation.py --gpu 1 --dataset GTanoIC_AD --seed 0
+python scripts/run_evaluation.py --gpu 1 --dataset Real-IAD --seed 0
+```
+
+Each completed dataset writes `results/<dataset>/metrics.csv`, `result.json`,
+and `config.json` immediately. Its run log and any failure JSON are saved in
+the same dataset folder. `results/summary.csv` contains the measured Baseline
+and Proposed rows from all completed datasets and is updated after each
+successful dataset. The launcher stops on failure; earlier results remain in
+place. Existing result files are never overwritten. The top-level `results/`
+directory is created automatically and ignored by Git.
 
 ## Citation
 
